@@ -1,0 +1,15 @@
+export const BADGES_META: Record<string, { name: string; icon: string; description: string }> = {
+  first_signal: { name: "First Signal", icon: "🔦", description: "Used your first metric playground" },
+  edge_forged: { name: "Edge Forged", icon: "⚔️", description: "Saved your first Edge strategy" },
+  time_traveler: { name: "Time Traveler", icon: "⏱", description: "Completed your first backtest" },
+  optimizer: { name: "Optimizer", icon: "⚙️", description: "Ran 3+ backtests on the same Edge" },
+  market_beater: { name: "Market Beater", icon: "📈", description: "Edge beat S&P 500 in backtest" },
+  goes_live: { name: "Goes Live", icon: "🚀", description: "Executed your first paper trade" },
+  risk_manager: { name: "Risk Manager", icon: "🛡", description: "10 trades, stop loss never triggered" },
+  consistent: { name: "Consistent", icon: "🔥", description: "7-day login streak" },
+  all_rounder: { name: "All-Rounder", icon: "⭐", description: "Used all 5 metric playgrounds" },
+  level_2: { name: "Level Up: Analyst", icon: "🏆", description: "Reached Level 2" },
+  level_3: { name: "Level Up: Strategist", icon: "🏆", description: "Reached Level 3" },
+  level_4: { name: "Level Up: Portfolio Manager", icon: "🏆", description: "Reached Level 4" },
+  level_5: { name: "Level Up: Quant", icon: "🏆", description: "Reached Level 5" },
+};
