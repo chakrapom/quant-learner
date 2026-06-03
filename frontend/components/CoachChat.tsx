@@ -65,8 +65,8 @@ export default function CoachChat({ context = {} }: { context?: object }) {
       </button>
 
       {open && (
-        <div className="fixed bottom-20 right-6 z-40 flex h-[450px] w-[340px] flex-col rounded-2xl border border-[#2a3045] bg-[#131720] shadow-2xl">
-          <div className="flex items-center justify-between border-b border-[#2a3045] px-4 py-3">
+        <div className="fixed bottom-20 right-6 z-40 flex h-[450px] w-[340px] flex-col rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl">
+          <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
             <div className="flex items-center gap-2">
               <Bot size={18} className="text-blue-400" />
               <span className="text-sm font-semibold text-white">AI Coach</span>
@@ -88,7 +88,7 @@ export default function CoachChat({ context = {} }: { context?: object }) {
                   className={`max-w-[80%] rounded-xl px-3 py-2 text-sm leading-relaxed ${
                     msg.role === "user"
                       ? "bg-blue-600 text-white"
-                      : "bg-[#1c2132] text-gray-200"
+                      : "bg-[var(--card)] text-gray-200"
                   }`}
                 >
                   {msg.role === "coach" ? (
@@ -109,7 +109,7 @@ export default function CoachChat({ context = {} }: { context?: object }) {
             <div ref={messagesEndRef} />
           </div>
 
-          <div className="border-t border-[#2a3045] p-3">
+          <div className="border-t border-[var(--border)] p-3">
             <form
               onSubmit={(e) => { e.preventDefault(); sendMessage(); }}
               className="flex gap-2"
@@ -118,7 +118,7 @@ export default function CoachChat({ context = {} }: { context?: object }) {
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder="Ask your coach..."
-                className="flex-1 rounded-lg bg-[#1c2132] px-3 py-2 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="flex-1 rounded-lg bg-[var(--card)] px-3 py-2 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
               <button
                 type="submit"

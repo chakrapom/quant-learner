@@ -3,7 +3,7 @@ import pandas as pd
 import numpy as np
 from datetime import datetime, timedelta
 from typing import Optional
-from indicators import rsi as calc_rsi, sma, ema, bbands, macd as calc_macd
+from indicators import rsi as calc_rsi, sma, ema, bbands, macd as calc_macd, atr as calc_atr, stoch as calc_stoch, williams_r as calc_williams_r, obv as calc_obv
 
 
 def fetch_ohlcv(ticker: str, period: str = "1y") -> pd.DataFrame:
@@ -44,6 +44,21 @@ def compute_indicators(df: pd.DataFrame, rules: dict) -> pd.DataFrame:
 
     df["volume_ma20"] = sma(df["volume"].astype(float), length=20)
 
+    atr_period = rules.get("atr_period", 14)
+    df["atr"] = calc_atr(df["high"], df["low"], df["close"], length=atr_period)
+
+    stoch_k = rules.get("stoch_k", 14)
+    stoch_d = rules.get("stoch_d", 3)
+    k_line, d_line = calc_stoch(df["high"], df["low"], df["close"], k=stoch_k, d=stoch_d)
+    df["stoch_k"] = k_line
+    df["stoch_d"] = d_line
+
+    wr_period = rules.get("wr_period", 14)
+    df["williams_r"] = calc_williams_r(df["high"], df["low"], df["close"], length=wr_period)
+
+    df["obv"] = calc_obv(df["close"], df["volume"].astype(float))
+    df["obv_sma"] = sma(df["obv"], length=20)
+
     return df
 
 
@@ -83,6 +98,27 @@ def evaluate_buy_rules(row, prev_row, buy_rules: list, risk_settings: dict) -> b
                 prev_short = prev_row.get("ma_short") or 0
                 prev_long = prev_row.get("ma_long") or 0
                 if prev_short < prev_long and row["ma_short"] > row["ma_long"]:
+                    met = True
+
+        elif rule_type == "stoch_oversold":
+            threshold = params.get("threshold", 20)
+            if pd.notna(row.get("stoch_k")) and row["stoch_k"] < threshold:
+                met = True
+
+        elif rule_type == "williams_r_oversold":
+            threshold = params.get("threshold", -80)
+            if pd.notna(row.get("williams_r")) and row["williams_r"] < threshold:
+                met = True
+
+        elif rule_type == "atr_breakout":
+            multiplier = params.get("multiplier", 1.5)
+            if prev_row is not None and pd.notna(row.get("atr")) and row.get("atr", 0) > 0:
+                if row["close"] > prev_row.get("close", 0) + multiplier * row["atr"]:
+                    met = True
+
+        elif rule_type == "obv_rising":
+            if prev_row is not None and pd.notna(row.get("obv")) and pd.notna(row.get("obv_sma")):
+                if row["obv"] > row["obv_sma"] and row["obv"] > (prev_row.get("obv") or 0):
                     met = True
 
         conditions.append(met)
@@ -132,6 +168,16 @@ def evaluate_sell_rules(row, prev_row, sell_rules: list, entry_price: float) -> 
             target_pct = params.get("pct", 10)
             if entry_price > 0 and (row["close"] - entry_price) / entry_price * 100 >= target_pct:
                 return True, f"Take profit at +{target_pct:.1f}%"
+
+        elif rule_type == "stoch_overbought":
+            threshold = params.get("threshold", 80)
+            if pd.notna(row.get("stoch_k")) and row["stoch_k"] > threshold:
+                return True, f"Stochastic overbought at {row['stoch_k']:.1f}"
+
+        elif rule_type == "williams_r_overbought":
+            threshold = params.get("threshold", -20)
+            if pd.notna(row.get("williams_r")) and row["williams_r"] > threshold:
+                return True, f"Williams %R overbought at {row['williams_r']:.1f}"
 
     return False, ""
 
@@ -262,6 +308,7 @@ def run_backtest(
     winning_trades = [t for t in sell_trades if t["pnl"] > 0]
     win_rate = len(winning_trades) / len(sell_trades) * 100 if sell_trades else 0
 
+    sortino = 0.0
     if equity_curve and len(equity_curve) > 1:
         values = [e["value"] for e in equity_curve]
         returns = pd.Series(values).pct_change().dropna()
@@ -269,6 +316,10 @@ def run_backtest(
             sharpe = float((returns.mean() / returns.std()) * np.sqrt(252))
         else:
             sharpe = 0.0
+        downside = returns[returns < 0]
+        downside_std = float(downside.std()) if len(downside) > 1 else 0.0
+        if downside_std > 0:
+            sortino = float((returns.mean() / downside_std) * np.sqrt(252))
     else:
         sharpe = 0.0
 
@@ -295,14 +346,21 @@ def run_backtest(
     except Exception:
         spy_return = 0.0
 
+    price_curve = [
+        {"date": str(idx).split(" ")[0], "price": round(float(row["close"]), 2)}
+        for idx, row in df.iterrows()
+    ]
+
     return {
         "total_return": round(total_return, 2),
         "sharpe_ratio": round(sharpe, 2),
+        "sortino_ratio": round(sortino, 2),
         "max_drawdown": round(max_dd, 2),
         "win_rate": round(win_rate, 2),
         "total_trades": len(sell_trades),
         "vs_sp500": round(spy_return, 2),
         "equity_curve": equity_curve,
+        "price_curve": price_curve,
         "trades": trades,
         "final_value": round(final_value, 2),
     }
@@ -340,6 +398,11 @@ def get_current_indicators(ticker: str, strategy: dict) -> dict:
         "close": safe_round(last.get("close")),
         "volume": int(last.get("volume", 0)) if last.get("volume") is not None else 0,
         "volume_ma20": safe_round(last.get("volume_ma20")),
+        "atr": safe_round(last.get("atr")),
+        "stoch_k": safe_round(last.get("stoch_k")),
+        "stoch_d": safe_round(last.get("stoch_d")),
+        "williams_r": safe_round(last.get("williams_r")),
+        "obv": safe_round(last.get("obv"), 0),
     }
 
 
@@ -445,6 +508,36 @@ def get_lab_stats(ticker: str, indicator: str, params: dict) -> dict:
                         sell_signals.append({"date": date_str, "price": round(close, 2)})
                         in_position = False
 
+            elif indicator == "stoch":
+                oversold = params.get("oversold", 20)
+                overbought = params.get("overbought", 80)
+                k = row_dict.get("stoch_k")
+                if k is not None:
+                    if not in_position and float(k) < oversold:
+                        in_position = True
+                        entry_price = close
+                        buy_signals.append({"date": date_str, "price": round(close, 2)})
+                    elif in_position and float(k) > overbought:
+                        pnl_pct = (close - entry_price) / entry_price * 100
+                        trades.append(pnl_pct)
+                        sell_signals.append({"date": date_str, "price": round(close, 2)})
+                        in_position = False
+
+            elif indicator == "williams_r":
+                oversold = params.get("oversold", -80)
+                overbought = params.get("overbought", -20)
+                wr = row_dict.get("williams_r")
+                if wr is not None:
+                    if not in_position and float(wr) < oversold:
+                        in_position = True
+                        entry_price = close
+                        buy_signals.append({"date": date_str, "price": round(close, 2)})
+                    elif in_position and float(wr) > overbought:
+                        pnl_pct = (close - entry_price) / entry_price * 100
+                        trades.append(pnl_pct)
+                        sell_signals.append({"date": date_str, "price": round(close, 2)})
+                        in_position = False
+
         win_rate = len([t for t in trades if t > 0]) / len(trades) * 100 if trades else 0
         avg_return = sum(trades) / len(trades) if trades else 0
 
@@ -474,7 +567,7 @@ def get_chart_data(ticker: str, params: dict) -> dict:
                 "close": round(float(row["close"]), 2),
                 "volume": int(row["volume"]),
             }
-            for col in ["rsi", "bb_upper", "bb_mid", "bb_lower", "macd", "macd_signal", "macd_hist", "ma_short", "ma_long", "volume_ma20"]:
+            for col in ["rsi", "bb_upper", "bb_mid", "bb_lower", "macd", "macd_signal", "macd_hist", "ma_short", "ma_long", "volume_ma20", "atr", "stoch_k", "stoch_d", "williams_r", "obv", "obv_sma"]:
                 if col in row and pd.notna(row[col]):
                     entry[col] = round(float(row[col]), 2)
                 else:
@@ -484,3 +577,48 @@ def get_chart_data(ticker: str, params: dict) -> dict:
         return {"data": result}
     except Exception as e:
         return {"data": [], "error": str(e)}
+
+
+def get_spy_curve(start_date: str, end_date: str) -> list:
+    """Return SPY daily closes aligned to [start_date, end_date] as {date, value} list."""
+    try:
+        spy = yf.Ticker("SPY")
+        df = spy.history(start=start_date, end=end_date)
+        if df.empty:
+            return []
+        result = []
+        for idx, row in df.iterrows():
+            result.append({"date": str(idx).split(" ")[0], "value": round(float(row["Close"]), 2)})
+        return result
+    except Exception:
+        return []
+
+
+def get_news(ticker: str, limit: int = 8) -> list:
+    try:
+        stock = yf.Ticker(ticker)
+        articles = stock.news or []
+        result = []
+        for a in articles[:limit]:
+            content = a.get("content", {})
+            title = content.get("title") or a.get("title", "")
+            summary = content.get("summary") or ""
+            provider = content.get("provider", {}).get("displayName") or a.get("publisher", "")
+            pub_time = content.get("pubDate") or ""
+            link = ""
+            click_url = content.get("clickThroughUrl", {})
+            if isinstance(click_url, dict):
+                link = click_url.get("url", "")
+            if not link:
+                link = a.get("link", "")
+            if title:
+                result.append({
+                    "title": title,
+                    "summary": summary[:200] if summary else "",
+                    "publisher": provider,
+                    "published": pub_time,
+                    "link": link,
+                })
+        return result
+    except Exception:
+        return []

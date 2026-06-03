@@ -71,3 +71,27 @@ export const scanPortfolio = (userId: string, ticker: string, strategyId: string
   apiFetch(`/portfolio/scan?user_id=${userId}`, { method: "POST", body: JSON.stringify({ ticker, strategy_id: strategyId }) });
 export const executeTrade = (userId: string, trade: object) =>
   apiFetch(`/portfolio/trade?user_id=${userId}`, { method: "POST", body: JSON.stringify(trade) });
+
+// Baskets
+export const getBaskets = (userId: string) => apiFetch(`/baskets/${userId}`);
+export const createBasket = (body: { user_id: string; name: string; strategy_id?: string; initial_cash?: number }) =>
+  apiFetch("/basket", { method: "POST", body: JSON.stringify(body) });
+export const deleteBasket = (basketId: string) => apiFetch(`/basket/${basketId}`, { method: "DELETE" });
+export const scanBasket = (basketId: string, userId: string, ticker: string, strategyId: string) =>
+  apiFetch(`/basket/${basketId}/scan?user_id=${userId}`, { method: "POST", body: JSON.stringify({ ticker, strategy_id: strategyId }) });
+export const basketTrade = (basketId: string, userId: string, trade: object) =>
+  apiFetch(`/basket/${basketId}/trade?user_id=${userId}`, { method: "POST", body: JSON.stringify(trade) });
+
+// News
+export const getNews = (ticker: string) => apiFetch(`/market/news/${ticker}`);
+
+// Saved profiles
+export const getSavedProfiles = (userId: string) => apiFetch(`/user/${userId}/saved-profiles`);
+export const createSavedProfile = (userId: string, body: { name: string; profile_type: string; quiz_answers?: string[] }) =>
+  apiFetch(`/user/${userId}/saved-profiles`, { method: "POST", body: JSON.stringify(body) });
+export const activateSavedProfile = (userId: string, profileId: string) =>
+  apiFetch(`/user/${userId}/saved-profiles/${profileId}/activate`, { method: "PUT", body: JSON.stringify({}) });
+export const renameSavedProfile = (userId: string, profileId: string, name: string) =>
+  apiFetch(`/user/${userId}/saved-profiles/${profileId}`, { method: "PUT", body: JSON.stringify({ name }) });
+export const deleteSavedProfile = (userId: string, profileId: string) =>
+  apiFetch(`/user/${userId}/saved-profiles/${profileId}`, { method: "DELETE" });

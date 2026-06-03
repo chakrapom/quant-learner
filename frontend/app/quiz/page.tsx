@@ -6,6 +6,26 @@ import { ArrowRight, ArrowLeft } from "lucide-react";
 import { getUserId } from "@/lib/user";
 import { submitQuiz } from "@/lib/api";
 
+const PROFILES_LOCAL: Record<string, { name: string; color: string; description: string; starter_edge_hint: string }> = {
+  guardian: { name: "The Guardian", color: "#14b8a6", description: "Low risk, long horizon, research-driven. Values capital preservation above all.", starter_edge_hint: "Moving average crossover + wide Bollinger Bands" },
+  architect: { name: "The Architect", color: "#3b82f6", description: "Medium risk, balanced, systematic. Loves building structured plans and following them.", starter_edge_hint: "RSI mean reversion + volume confirmation" },
+  hunter: { name: "The Hunter", color: "#f97316", description: "Higher risk appetite, shorter time horizon, instinct-driven. Loves the chase.", starter_edge_hint: "RSI + momentum, tight Bollinger Bands" },
+  quant: { name: "The Quant", color: "#a855f7", description: "Analytical, complexity-loving, system-builder. Wants to understand the math behind every signal.", starter_edge_hint: "Multi-indicator combos (RSI + BB + Volume + MACD)" },
+};
+
+function calculateProfileLocally(answers: string[]): string {
+  const score: Record<string, number> = { guardian: 0, architect: 0, hunter: 0, quant: 0 };
+  const [q1, q2, q3, q4, q5, q6, q7] = answers;
+  if (q1 === "A") score.guardian += 3; else if (q1 === "B") { score.architect += 2; score.guardian += 1; } else if (q1 === "C") score.hunter += 3;
+  if (q2 === "A") score.hunter += 3; else if (q2 === "B") { score.hunter += 2; score.architect += 1; } else if (q2 === "C") { score.architect += 2; score.guardian += 1; } else if (q2 === "D") score.guardian += 3;
+  if (q3 === "A") score.hunter += 2; else if (q3 === "B") { score.quant += 3; score.architect += 1; } else if (q3 === "C") { score.guardian += 2; score.architect += 1; }
+  if (q4 === "A") { score.hunter += 2; score.quant += 1; } else if (q4 === "B") { score.guardian += 2; score.architect += 1; }
+  if (q5 === "A") { score.guardian += 2; score.architect += 1; } else if (q5 === "B") { score.quant += 3; score.hunter += 1; }
+  if (q6 === "A") score.guardian += 2; else if (q6 === "B") score.hunter += 2; else if (q6 === "C") score.architect += 3;
+  if (q7 === "A") score.hunter += 3; else if (q7 === "B") { score.architect += 2; score.quant += 1; } else if (q7 === "C") score.guardian += 3;
+  return Object.entries(score).sort((a, b) => b[1] - a[1])[0][0];
+}
+
 const QUESTIONS = [
   {
     id: "risk",
@@ -77,6 +97,7 @@ export default function QuizPage() {
   const [answers, setAnswers] = useState<string[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const question = QUESTIONS[current];
   const progress = ((current) / QUESTIONS.length) * 100;
@@ -93,17 +114,32 @@ export default function QuizPage() {
     if (current < QUESTIONS.length - 1) {
       setCurrent((c) => c + 1);
       setSelected(null);
+      setError(null);
     } else {
-      // Submit
       setSubmitting(true);
+      setError(null);
       try {
         const userId = getUserId();
         const result = await submitQuiz(userId, newAnswers);
         localStorage.setItem("ql_profile_result", JSON.stringify(result));
         router.push("/profile-reveal");
       } catch (e) {
-        console.error(e);
-        setSubmitting(false);
+        // Backend unreachable — compute profile locally so the user isn't stuck
+        console.error("API unavailable, falling back to local scoring:", e);
+        try {
+          const profileType = calculateProfileLocally(newAnswers);
+          const fallbackResult = {
+            profile_type: profileType,
+            profile: PROFILES_LOCAL[profileType],
+            quiz_answers: newAnswers,
+            xp_result: null,
+          };
+          localStorage.setItem("ql_profile_result", JSON.stringify(fallbackResult));
+          router.push("/profile-reveal");
+        } catch (fallbackErr) {
+          setError("Could not submit quiz. Please check your connection and try again.");
+          setSubmitting(false);
+        }
       }
     }
   };
@@ -119,7 +155,7 @@ export default function QuizPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#0a0d14] px-4">
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--bg)] px-4">
       {/* Progress bar */}
       <div className="fixed top-0 left-0 right-0 h-1 bg-[#2a3045]">
         <div
@@ -150,7 +186,7 @@ export default function QuizPage() {
               className={`w-full rounded-xl border px-5 py-4 text-left text-base font-medium transition-all duration-200 ${
                 selected === opt.key
                   ? "border-blue-500 bg-blue-600/20 text-white"
-                  : "border-[#2a3045] bg-[#131720] text-gray-300 hover:border-blue-500/50 hover:text-white"
+                  : "border-[var(--border)] bg-[var(--surface)] text-gray-300 hover:border-blue-500/50 hover:text-white"
               }`}
             >
               <span className="mr-3 font-bold text-gray-500">{opt.key}.</span>
@@ -158,6 +194,13 @@ export default function QuizPage() {
             </button>
           ))}
         </div>
+
+        {/* Error */}
+        {error && (
+          <div className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+            {error}
+          </div>
+        )}
 
         {/* Navigation */}
         <div className="mt-8 flex items-center justify-between">

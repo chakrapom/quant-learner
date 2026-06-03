@@ -11,6 +11,8 @@ import { getUserId, PROFILE_COLORS } from "@/lib/user";
 import { Lock, Plus, Bot, Loader2, RefreshCw } from "lucide-react";
 import CoachChat from "@/components/CoachChat";
 import XPToast, { LevelUpOverlay } from "@/components/XPToast";
+import GlossaryTooltip from "@/components/GlossaryTooltip";
+import NextStep from "@/components/NextStep";
 
 interface SliderProps {
   label: string;
@@ -35,7 +37,7 @@ function Slider({ label, value, min, max, step = 1, onChange }: SliderProps) {
         step={step}
         value={value}
         onChange={(e) => onChange(parseFloat(e.target.value))}
-        className="w-full h-2 rounded-lg appearance-none cursor-pointer bg-[#2a3045] accent-blue-500"
+        className="w-full h-2 rounded-lg appearance-none cursor-pointer bg-[var(--border)] accent-blue-500"
       />
       <div className="mt-0.5 flex justify-between text-[10px] text-gray-600">
         <span>{min}</span><span>{max}</span>
@@ -46,7 +48,7 @@ function Slider({ label, value, min, max, step = 1, onChange }: SliderProps) {
 
 function StatBar({ signalCount, winRate, avgReturn }: { signalCount: number; winRate: number; avgReturn: number }) {
   return (
-    <div className="flex gap-6 rounded-lg bg-[#1c2132] px-4 py-2.5 text-sm">
+    <div className="flex gap-6 rounded-lg bg-[var(--card)] px-4 py-2.5 text-sm">
       <div><span className="text-gray-500">Signals: </span><span className="font-semibold text-white">{signalCount}</span></div>
       <div><span className="text-gray-500">Win Rate: </span>
         <span className={`font-semibold ${winRate >= 50 ? "text-green-400" : "text-red-400"}`}>{winRate}%</span>
@@ -72,14 +74,18 @@ function CoachHint({ text, loading }: { text: string; loading: boolean }) {
 
 export default function LabPage() {
   const [userLevel, setUserLevel] = useState(1);
+  const [hasStrategy, setHasStrategy] = useState(false);
+  const [hasBacktest, setHasBacktest] = useState(false);
   const [xpToast, setXpToast] = useState<number | null>(null);
   const [levelUpInfo, setLevelUpInfo] = useState<{ level: number; name: string } | null>(null);
 
   useEffect(() => {
     const id = getUserId();
-    import("@/lib/api").then(({ getUser }) => {
+    import("@/lib/api").then(({ getUser, getStrategies }) => {
       getUser(id).then((u) => setUserLevel(u.level)).catch(() => {});
+      getStrategies(id).then((s) => setHasStrategy(s.length > 0)).catch(() => {});
     });
+    setHasBacktest(localStorage.getItem("ql_backtest_run") === "true");
   }, []);
 
   const handleAddToEdge = (indicator: string, params: object) => {
@@ -87,7 +93,7 @@ export default function LabPage() {
     const rules = JSON.parse(stored);
     rules.push({ indicator, params, source: "lab" });
     localStorage.setItem("ql_edge_rules", JSON.stringify(rules));
-    alert(`Added ${indicator.toUpperCase()} to your Edge draft. Visit the Edge Builder to configure.`);
+    alert(`Added ${indicator.toUpperCase()} to your Strategy draft. Visit the Strategy Builder to configure.`);
   };
 
   return (
@@ -97,56 +103,21 @@ export default function LabPage() {
         <LevelUpOverlay level={levelUpInfo.level} levelName={levelUpInfo.name} onDone={() => setLevelUpInfo(null)} />
       )}
 
-      <div className="mb-8">
+      <div className="mb-6">
         <h1 className="text-2xl font-bold text-white">The Lab</h1>
         <p className="mt-1 text-gray-400">Tune indicators live and see the effect on real market data. Learn by doing.</p>
       </div>
 
+      <NextStep page="lab" hasStrategy={hasStrategy} hasBacktest={hasBacktest} />
+
+      <div className="mb-8" />
+
       <div className="space-y-8">
-        <MetricCard
-          title="RSI — Relative Strength Index"
-          indicator="rsi"
-          level={1}
-          userLevel={userLevel}
-          onAddToEdge={handleAddToEdge}
-          onXP={(amt, lvl) => { setXpToast(amt); if (lvl) setLevelUpInfo(lvl); }}
-        />
-
-        <MetricCard
-          title="Bollinger Bands"
-          indicator="bb"
-          level={1}
-          userLevel={userLevel}
-          onAddToEdge={handleAddToEdge}
-          onXP={(amt, lvl) => { setXpToast(amt); if (lvl) setLevelUpInfo(lvl); }}
-        />
-
-        <MetricCard
-          title="MACD"
-          indicator="macd"
-          level={2}
-          userLevel={userLevel}
-          onAddToEdge={handleAddToEdge}
-          onXP={(amt, lvl) => { setXpToast(amt); if (lvl) setLevelUpInfo(lvl); }}
-        />
-
-        <MetricCard
-          title="Moving Average Crossover"
-          indicator="ma_cross"
-          level={2}
-          userLevel={userLevel}
-          onAddToEdge={handleAddToEdge}
-          onXP={(amt, lvl) => { setXpToast(amt); if (lvl) setLevelUpInfo(lvl); }}
-        />
-
-        <MetricCard
-          title="Volume Spike"
-          indicator="volume"
-          level={3}
-          userLevel={userLevel}
-          onAddToEdge={handleAddToEdge}
-          onXP={(amt, lvl) => { setXpToast(amt); if (lvl) setLevelUpInfo(lvl); }}
-        />
+        <MetricCard title="RSI — Relative Strength Index" glossaryTerm="RSI" indicator="rsi" level={1} userLevel={userLevel} onAddToStrategy={handleAddToEdge} onXP={(amt, lvl) => { setXpToast(amt); if (lvl) setLevelUpInfo(lvl); }} />
+        <MetricCard title="Bollinger Bands" glossaryTerm="Bollinger Bands" indicator="bb" level={1} userLevel={userLevel} onAddToStrategy={handleAddToEdge} onXP={(amt, lvl) => { setXpToast(amt); if (lvl) setLevelUpInfo(lvl); }} />
+        <MetricCard title="MACD" glossaryTerm="MACD" indicator="macd" level={2} userLevel={userLevel} onAddToStrategy={handleAddToEdge} onXP={(amt, lvl) => { setXpToast(amt); if (lvl) setLevelUpInfo(lvl); }} />
+        <MetricCard title="Moving Average Crossover" indicator="ma_cross" level={2} userLevel={userLevel} onAddToStrategy={handleAddToEdge} onXP={(amt, lvl) => { setXpToast(amt); if (lvl) setLevelUpInfo(lvl); }} />
+        <MetricCard title="Volume Spike" indicator="volume" level={3} userLevel={userLevel} onAddToStrategy={handleAddToEdge} onXP={(amt, lvl) => { setXpToast(amt); if (lvl) setLevelUpInfo(lvl); }} />
       </div>
 
       <CoachChat />
@@ -155,10 +126,10 @@ export default function LabPage() {
 }
 
 function MetricCard({
-  title, indicator, level, userLevel, onAddToEdge, onXP,
+  title, glossaryTerm, indicator, level, userLevel, onAddToStrategy, onXP,
 }: {
-  title: string; indicator: string; level: number; userLevel: number;
-  onAddToEdge: (ind: string, params: object) => void;
+  title: string; glossaryTerm?: string; indicator: string; level: number; userLevel: number;
+  onAddToStrategy: (ind: string, params: object) => void;
   onXP: (amt: number, lvlUp?: { level: number; name: string } | null) => void;
 }) {
   const locked = userLevel < level;
@@ -225,32 +196,27 @@ function MetricCard({
         awardXP(userId, "lab_first_use", { metric: "first_signal_check" }).catch(() => {});
       }
 
-      // Debounced coach hint
-      clearTimeout(debounceRef.current);
-      setCoachHint("");
-      debounceRef.current = setTimeout(async () => {
-        setCoachLoading(true);
-        try {
-          const userId = getUserId();
-          const stream = await apiStream("/coach/hint", {
-            user_id: userId,
-            indicator,
-            params,
-            stats: statsResult,
-          });
-          let hint = "";
-          await readStream(stream, (chunk) => {
-            hint += chunk;
-            setCoachHint(hint);
-          });
-        } catch {}
-        setCoachLoading(false);
-      }, 1000);
     } catch (e) {
       console.error(e);
     }
     setLoading(false);
   }, [locked, indicator, getParams, hasInteracted, bbPeriod, bbStd, macdFast, macdSlow, macdSignal, shortMa, longMa]);
+
+  const fetchCoachHint = useCallback(async () => {
+    setCoachLoading(true);
+    setCoachHint("");
+    try {
+      const stream = await apiStream("/coach/hint", {
+        user_id: getUserId(),
+        indicator,
+        params: getParams(),
+        stats,
+      });
+      let hint = "";
+      await readStream(stream, (chunk) => { hint += chunk; setCoachHint(hint); });
+    } catch {}
+    setCoachLoading(false);
+  }, [indicator, getParams, stats]);
 
   useEffect(() => {
     if (!locked) fetchData(ticker);
@@ -270,14 +236,16 @@ function MetricCard({
 
   if (locked) {
     return (
-      <div className="rounded-xl border border-[#2a3045] bg-[#131720] p-6">
+      <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6">
         <div className="flex items-center justify-between mb-2">
-          <h3 className="text-lg font-semibold text-white">{title}</h3>
+          <h3 className="text-lg font-semibold text-white">
+            {glossaryTerm ? <GlossaryTooltip term={glossaryTerm}>{title}</GlossaryTooltip> : title}
+          </h3>
           <div className="flex items-center gap-1.5 rounded-full bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-400 border border-amber-500/20">
             <Lock size={12} /> Unlock at Level {level}
           </div>
         </div>
-        <div className="mt-4 flex items-center justify-center h-32 rounded-lg bg-[#1c2132] border border-dashed border-[#2a3045]">
+        <div className="mt-4 flex items-center justify-center h-32 rounded-lg bg-[var(--card)] border border-dashed border-[var(--border)]">
           <div className="text-center text-gray-500">
             <Lock size={24} className="mx-auto mb-2 opacity-50" />
             <p className="text-sm">Reach Level {level} to unlock this playground</p>
@@ -288,30 +256,32 @@ function MetricCard({
   }
 
   return (
-    <div className="rounded-xl border border-[#2a3045] bg-[#131720] p-6">
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6">
       <div className="mb-4 flex items-center justify-between">
-        <h3 className="text-lg font-semibold text-white">{title}</h3>
+        <h3 className="text-lg font-semibold text-white">
+          {glossaryTerm ? <GlossaryTooltip term={glossaryTerm}>{title}</GlossaryTooltip> : title}
+        </h3>
         <div className="flex items-center gap-2">
           <div className="flex items-center gap-1">
             <input
               value={tickerInput}
               onChange={(e) => setTickerInput(e.target.value.toUpperCase())}
               onKeyDown={(e) => e.key === "Enter" && setTicker(tickerInput)}
-              className="w-20 rounded-lg bg-[#1c2132] px-2 py-1 text-sm font-mono text-white border border-[#2a3045] focus:border-blue-500 focus:outline-none"
+              className="w-20 rounded-lg bg-[var(--card)] px-2 py-1 text-sm font-mono text-white border border-[var(--border)] focus:border-blue-500 focus:outline-none"
               placeholder="AAPL"
             />
             <button
               onClick={() => setTicker(tickerInput)}
-              className="rounded-lg bg-[#1c2132] px-2 py-1 text-gray-400 hover:text-white border border-[#2a3045] hover:border-blue-500/50 transition"
+              className="rounded-lg bg-[var(--card)] px-2 py-1 text-gray-400 hover:text-[var(--fg)] border border-[var(--border)] hover:border-blue-500/50 transition"
             >
               <RefreshCw size={13} />
             </button>
           </div>
           <button
-            onClick={() => onAddToEdge(indicator, getParams())}
+            onClick={() => onAddToStrategy(indicator, getParams())}
             className="flex items-center gap-1 rounded-lg bg-blue-600/20 border border-blue-500/30 px-3 py-1.5 text-xs font-medium text-blue-400 hover:bg-blue-600/30 transition"
           >
-            <Plus size={12} /> Add to Edge
+            <Plus size={12} /> Add to Strategy
           </button>
         </div>
       </div>
@@ -371,8 +341,24 @@ function MetricCard({
         </div>
       )}
 
-      {/* Coach hint */}
-      <CoachHint text={coachHint} loading={coachLoading} />
+      {/* Coach hint — on demand only */}
+      <div className="mt-3">
+        {!coachHint && !coachLoading && (
+          <button
+            onClick={fetchCoachHint}
+            disabled={chartData.length === 0}
+            className="flex items-center gap-1.5 text-xs text-blue-400 hover:text-blue-300 transition disabled:opacity-40"
+          >
+            <Bot size={13} /> Ask Coach about this indicator
+          </button>
+        )}
+        <CoachHint text={coachHint} loading={coachLoading} />
+        {coachHint && (
+          <button onClick={() => setCoachHint("")} className="mt-1 text-[10px] text-gray-600 hover:text-gray-400 transition">
+            Clear
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -387,8 +373,9 @@ function PriceChart({ data, indicator }: { data: any[]; indicator: string }) {
           <XAxis dataKey="date" hide />
           <YAxis domain={["auto", "auto"]} tick={{ fill: "#6b7280", fontSize: 10 }} width={50} />
           <Tooltip
-            contentStyle={{ background: "#1c2132", border: "1px solid #2a3045", borderRadius: "8px", fontSize: "12px" }}
+            contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: "8px", fontSize: "12px" }}
             labelStyle={{ color: "#9ca3af" }}
+            cursor={{ stroke: "#3b82f6", strokeWidth: 1, strokeDasharray: "4 2" }}
           />
           <Line type="monotone" dataKey="close" stroke="#3b82f6" dot={false} strokeWidth={1.5} name="Price" />
           {(indicator === "bb") && (
@@ -422,7 +409,7 @@ function SubChart({ data, indicator, params }: { data: any[]; indicator: string;
             <CartesianGrid strokeDasharray="3 3" stroke="#2a3045" />
             <XAxis dataKey="date" hide />
             <YAxis domain={[0, 100]} tick={{ fill: "#6b7280", fontSize: 10 }} width={30} />
-            <Tooltip contentStyle={{ background: "#1c2132", border: "1px solid #2a3045", borderRadius: "8px", fontSize: "11px" }} />
+            <Tooltip contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: "8px", fontSize: "11px" }} cursor={{ stroke: "#3b82f6", strokeWidth: 1, strokeDasharray: "4 2" }} />
             <ReferenceLine y={params.oversold || 30} stroke="#10b981" strokeDasharray="4 2" />
             <ReferenceLine y={params.overbought || 70} stroke="#f43f5e" strokeDasharray="4 2" />
             <Line type="monotone" dataKey="rsi" stroke="#facc15" dot={false} strokeWidth={1.5} name="RSI" />
@@ -439,7 +426,7 @@ function SubChart({ data, indicator, params }: { data: any[]; indicator: string;
             <CartesianGrid strokeDasharray="3 3" stroke="#2a3045" />
             <XAxis dataKey="date" hide />
             <YAxis tick={{ fill: "#6b7280", fontSize: 10 }} width={40} />
-            <Tooltip contentStyle={{ background: "#1c2132", border: "1px solid #2a3045", borderRadius: "8px", fontSize: "11px" }} />
+            <Tooltip contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: "8px", fontSize: "11px" }} cursor={{ stroke: "#3b82f6", strokeWidth: 1, strokeDasharray: "4 2" }} />
             <Bar dataKey="macd_hist" fill="#3b82f6" opacity={0.6} name="Histogram" />
             <Line type="monotone" dataKey="macd" stroke="#3b82f6" dot={false} strokeWidth={1.5} name="MACD" />
             <Line type="monotone" dataKey="macd_signal" stroke="#f97316" dot={false} strokeWidth={1.5} name="Signal" />

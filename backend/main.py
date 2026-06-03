@@ -14,16 +14,16 @@ import yfinance as yf
 import asyncio
 import time
 
-from database import get_db, init_db, User, Strategy, Backtest, Portfolio, Position, Trade, PortfolioSnapshot
+from database import get_db, init_db, User, Strategy, Backtest, Portfolio, Position, Trade, PortfolioSnapshot, Basket, BasketPosition, BasketTrade, BasketSnapshot, SavedProfile
 from profiles import calculate_profile, get_level_for_xp, PROFILES, LEVELS, BADGES, XP_EVENTS
-from market import run_backtest, get_current_indicators, get_lab_stats, get_chart_data, fetch_ohlcv, compute_indicators
+from market import run_backtest, get_current_indicators, get_lab_stats, get_chart_data, fetch_ohlcv, compute_indicators, get_news, get_spy_curve
 import coach as coach_module
 
 app = FastAPI(title="QuantLearner API")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:3001", "http://localhost:3002", "http://localhost:3003"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -75,6 +75,36 @@ class PortfolioScan(BaseModel):
 
 
 class TradeExecute(BaseModel):
+    ticker: str
+    action: str
+    shares: float
+    price: float
+    reason: str
+
+
+class SavedProfileCreate(BaseModel):
+    name: str
+    profile_type: str
+    quiz_answers: Optional[List[str]] = None
+
+
+class SavedProfileRename(BaseModel):
+    name: str
+
+
+class BasketCreate(BaseModel):
+    user_id: str
+    name: str
+    strategy_id: Optional[str] = None
+    initial_cash: float = 10000.0
+
+
+class BasketScan(BaseModel):
+    ticker: str
+    strategy_id: str
+
+
+class BasketTradeExecute(BaseModel):
     ticker: str
     action: str
     shares: float
@@ -426,6 +456,88 @@ def update_strategy(strategy_id: str, body: StrategyCreate, db: Session = Depend
     return {"success": True}
 
 
+# ─── Saved profiles endpoints ─────────────────────────────────────────────────
+
+@app.get("/user/{user_id}/saved-profiles")
+def get_saved_profiles(user_id: str, db: Session = Depends(get_db)):
+    profiles = db.query(SavedProfile).filter(SavedProfile.user_id == user_id).order_by(SavedProfile.created_at).all()
+    user = db.query(User).filter(User.id == user_id).first()
+    active_id = user.active_saved_profile_id if user else None
+    return [
+        {
+            "id": p.id,
+            "name": p.name,
+            "profile_type": p.profile_type,
+            "quiz_answers": p.quiz_answers,
+            "created_at": p.created_at.isoformat(),
+            "is_active": p.id == active_id,
+        }
+        for p in profiles
+    ]
+
+
+@app.post("/user/{user_id}/saved-profiles")
+def create_saved_profile(user_id: str, body: SavedProfileCreate, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    profile = SavedProfile(
+        id=str(uuid.uuid4()),
+        user_id=user_id,
+        name=body.name,
+        profile_type=body.profile_type,
+        quiz_answers=body.quiz_answers,
+    )
+    db.add(profile)
+    # Auto-activate if first saved profile
+    if not user.active_saved_profile_id:
+        user.active_saved_profile_id = profile.id
+        user.profile_type = body.profile_type
+    db.commit()
+    db.refresh(profile)
+    return {"id": profile.id, "name": profile.name, "profile_type": profile.profile_type}
+
+
+@app.put("/user/{user_id}/saved-profiles/{profile_id}/activate")
+def activate_saved_profile(user_id: str, profile_id: str, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    profile = db.query(SavedProfile).filter(SavedProfile.id == profile_id, SavedProfile.user_id == user_id).first()
+    if not profile:
+        raise HTTPException(status_code=404, detail="Profile not found")
+    user.active_saved_profile_id = profile_id
+    user.profile_type = profile.profile_type
+    db.commit()
+    return {"success": True, "profile_type": profile.profile_type}
+
+
+@app.put("/user/{user_id}/saved-profiles/{profile_id}")
+def rename_saved_profile(user_id: str, profile_id: str, body: SavedProfileRename, db: Session = Depends(get_db)):
+    profile = db.query(SavedProfile).filter(SavedProfile.id == profile_id, SavedProfile.user_id == user_id).first()
+    if not profile:
+        raise HTTPException(status_code=404, detail="Profile not found")
+    profile.name = body.name
+    db.commit()
+    return {"success": True}
+
+
+@app.delete("/user/{user_id}/saved-profiles/{profile_id}")
+def delete_saved_profile(user_id: str, profile_id: str, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.id == user_id).first()
+    profile = db.query(SavedProfile).filter(SavedProfile.id == profile_id, SavedProfile.user_id == user_id).first()
+    if not profile:
+        raise HTTPException(status_code=404, detail="Profile not found")
+    if user and user.active_saved_profile_id == profile_id:
+        # Activate another profile if available
+        other = db.query(SavedProfile).filter(SavedProfile.user_id == user_id, SavedProfile.id != profile_id).first()
+        user.active_saved_profile_id = other.id if other else None
+        user.profile_type = other.profile_type if other else None
+    db.delete(profile)
+    db.commit()
+    return {"success": True}
+
+
 # ─── Market endpoints ──────────────────────────────────────────────────────────
 
 @app.get("/market/quote/{ticker}")
@@ -474,6 +586,11 @@ def get_lab_stats_endpoint(body: dict):
     indicator = body.get("indicator", "rsi")
     params = body.get("params", {})
     return get_lab_stats(ticker, indicator, params)
+
+
+@app.get("/market/news/{ticker}")
+def get_ticker_news(ticker: str, limit: int = 8):
+    return {"news": get_news(ticker.upper(), limit=limit)}
 
 
 # ─── Backtest endpoint ─────────────────────────────────────────────────────────
@@ -610,7 +727,7 @@ def scan_portfolio(user_id: str, body: PortfolioScan, db: Session = Depends(get_
     return {
         "ticker": body.ticker.upper(),
         "recommendation": recommendation,
-        "reason": f"{reason_text}. Your Edge says {recommendation}.",
+        "reason": f"{reason_text}. Your Strategy says {recommendation}.",
         "indicators": indicators,
         "has_position": position is not None,
     }
@@ -772,12 +889,13 @@ def get_portfolio(user_id: str, db: Session = Depends(get_db)):
     # Equity curve
     snapshots = db.query(PortfolioSnapshot).filter(PortfolioSnapshot.portfolio_id == portfolio.id).order_by(PortfolioSnapshot.recorded_at).all()
     equity_curve = [
-        {
-            "date": s.recorded_at.strftime("%Y-%m-%d"),
-            "value": round(s.total_value, 2),
-        }
+        {"date": s.recorded_at.strftime("%Y-%m-%d"), "value": round(s.total_value, 2)}
         for s in snapshots
     ]
+
+    spy_curve = []
+    if len(equity_curve) >= 2:
+        spy_curve = get_spy_curve(equity_curve[0]["date"], equity_curve[-1]["date"])
 
     return {
         "exists": True,
@@ -785,10 +903,192 @@ def get_portfolio(user_id: str, db: Session = Depends(get_db)):
         "positions": positions_data,
         "trades": trades_data,
         "equity_curve": equity_curve,
+        "spy_curve": spy_curve,
         "total_value": round(total_value, 2),
         "total_return_pct": round(total_return_pct, 2),
         "positions_value": round(positions_value, 2),
     }
+
+
+# ─── Basket endpoints ──────────────────────────────────────────────────────────
+
+def _basket_to_dict(basket: Basket, db: Session) -> dict:
+    positions = db.query(BasketPosition).filter(BasketPosition.basket_id == basket.id).all()
+    positions_data = []
+    positions_value = 0
+    for p in positions:
+        try:
+            stock = yf.Ticker(p.ticker)
+            hist = stock.history(period="2d")
+            current_price = float(hist["Close"].iloc[-1]) if len(hist) > 0 else p.avg_cost
+            p.current_price = current_price
+        except Exception:
+            current_price = p.current_price or p.avg_cost
+        pnl = (current_price - p.avg_cost) * p.shares
+        pnl_pct = (current_price - p.avg_cost) / p.avg_cost * 100
+        positions_data.append({
+            "ticker": p.ticker,
+            "shares": round(p.shares, 4),
+            "avg_cost": round(p.avg_cost, 2),
+            "current_price": round(current_price, 2),
+            "pnl": round(pnl, 2),
+            "pnl_pct": round(pnl_pct, 2),
+            "value": round(current_price * p.shares, 2),
+        })
+        positions_value += current_price * p.shares
+    db.commit()
+
+    total_value = basket.cash + positions_value
+    total_return_pct = (total_value - 10000) / 10000 * 100
+
+    recent_trades = db.query(BasketTrade).filter(BasketTrade.basket_id == basket.id).order_by(BasketTrade.executed_at.desc()).limit(50).all()
+    trades_data = [
+        {"ticker": t.ticker, "action": t.action, "shares": round(t.shares, 4), "price": round(t.price, 2),
+         "pnl": round(t.pnl or 0, 2), "reason": t.reason, "executed_at": t.executed_at.isoformat()}
+        for t in recent_trades
+    ]
+
+    snapshots = db.query(BasketSnapshot).filter(BasketSnapshot.basket_id == basket.id).order_by(BasketSnapshot.recorded_at).all()
+    equity_curve = [{"date": s.recorded_at.strftime("%Y-%m-%d"), "value": round(s.total_value, 2)} for s in snapshots]
+
+    spy_curve = []
+    if len(equity_curve) >= 2:
+        spy_curve = get_spy_curve(equity_curve[0]["date"], equity_curve[-1]["date"])
+
+    return {
+        "id": basket.id,
+        "name": basket.name,
+        "strategy_id": basket.strategy_id,
+        "strategy_name": basket.strategy.name if basket.strategy else None,
+        "cash": round(basket.cash, 2),
+        "positions": positions_data,
+        "trades": trades_data,
+        "equity_curve": equity_curve,
+        "spy_curve": spy_curve,
+        "total_value": round(total_value, 2),
+        "total_return_pct": round(total_return_pct, 2),
+        "positions_value": round(positions_value, 2),
+        "created_at": basket.created_at.isoformat(),
+    }
+
+
+@app.post("/basket")
+def create_basket(body: BasketCreate, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.id == body.user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    if body.strategy_id:
+        strategy = db.query(Strategy).filter(Strategy.id == body.strategy_id).first()
+        if not strategy:
+            raise HTTPException(status_code=404, detail="Strategy not found")
+    basket = Basket(
+        id=str(uuid.uuid4()),
+        user_id=body.user_id,
+        name=body.name,
+        strategy_id=body.strategy_id,
+        cash=body.initial_cash,
+    )
+    db.add(basket)
+    db.commit()
+    db.refresh(basket)
+    return {"basket_id": basket.id, "name": basket.name}
+
+
+@app.get("/baskets/{user_id}")
+def get_baskets(user_id: str, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    baskets = db.query(Basket).filter(Basket.user_id == user_id).order_by(Basket.created_at).all()
+    return [_basket_to_dict(b, db) for b in baskets]
+
+
+@app.delete("/basket/{basket_id}")
+def delete_basket(basket_id: str, db: Session = Depends(get_db)):
+    basket = db.query(Basket).filter(Basket.id == basket_id).first()
+    if not basket:
+        raise HTTPException(status_code=404, detail="Basket not found")
+    db.delete(basket)
+    db.commit()
+    return {"success": True}
+
+
+@app.post("/basket/{basket_id}/scan")
+def scan_basket(basket_id: str, user_id: str, body: BasketScan, db: Session = Depends(get_db)):
+    basket = db.query(Basket).filter(Basket.id == basket_id, Basket.user_id == user_id).first()
+    if not basket:
+        raise HTTPException(status_code=404, detail="Basket not found")
+    strategy = db.query(Strategy).filter(Strategy.id == body.strategy_id).first()
+    if not strategy:
+        raise HTTPException(status_code=404, detail="Strategy not found")
+
+    indicators = get_current_indicators(body.ticker, {"buy_rules": strategy.buy_rules, "sell_rules": strategy.sell_rules})
+    from market import evaluate_buy_rules, evaluate_sell_rules
+    buy_signal = evaluate_buy_rules(indicators, None, strategy.buy_rules, strategy.risk_settings or {})
+    position = db.query(BasketPosition).filter(BasketPosition.basket_id == basket_id, BasketPosition.ticker == body.ticker).first()
+    sell_signal, sell_reason = (False, "")
+    if position:
+        sell_signal, sell_reason = evaluate_sell_rules(indicators, None, strategy.sell_rules, position.avg_cost)
+
+    recommendation = "HOLD"
+    if buy_signal and not position:
+        recommendation = "BUY"
+    elif sell_signal and position:
+        recommendation = "SELL"
+
+    return {
+        "ticker": body.ticker.upper(),
+        "recommendation": recommendation,
+        "reason": sell_reason if sell_signal else ("Buy conditions met by your Strategy" if buy_signal else "No strong signal"),
+        "indicators": indicators,
+        "has_position": position is not None,
+    }
+
+
+@app.post("/basket/{basket_id}/trade")
+def basket_trade(basket_id: str, user_id: str, body: BasketTradeExecute, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    basket = db.query(Basket).filter(Basket.id == basket_id, Basket.user_id == user_id).first()
+    if not basket:
+        raise HTTPException(status_code=404, detail="Basket not found")
+
+    pnl = 0
+    if body.action == "BUY":
+        cost = body.shares * body.price
+        if cost > basket.cash:
+            raise HTTPException(status_code=400, detail="Insufficient cash in basket")
+        basket.cash -= cost
+        position = db.query(BasketPosition).filter(BasketPosition.basket_id == basket_id, BasketPosition.ticker == body.ticker).first()
+        if position:
+            total_cost = position.avg_cost * position.shares + body.price * body.shares
+            position.shares += body.shares
+            position.avg_cost = total_cost / position.shares
+        else:
+            db.add(BasketPosition(id=str(uuid.uuid4()), basket_id=basket_id, ticker=body.ticker,
+                                   shares=body.shares, avg_cost=body.price, current_price=body.price))
+    elif body.action == "SELL":
+        position = db.query(BasketPosition).filter(BasketPosition.basket_id == basket_id, BasketPosition.ticker == body.ticker).first()
+        if not position or position.shares < body.shares:
+            raise HTTPException(status_code=400, detail="Insufficient shares")
+        pnl = (body.price - position.avg_cost) * body.shares
+        basket.cash += body.shares * body.price
+        position.shares -= body.shares
+        if position.shares <= 0:
+            db.delete(position)
+
+    db.add(BasketTrade(id=str(uuid.uuid4()), basket_id=basket_id, ticker=body.ticker,
+                        action=body.action, shares=body.shares, price=body.price, pnl=pnl, reason=body.reason))
+
+    positions = db.query(BasketPosition).filter(BasketPosition.basket_id == basket_id).all()
+    positions_value = sum(p.shares * (p.current_price or p.avg_cost) for p in positions)
+    db.add(BasketSnapshot(id=str(uuid.uuid4()), basket_id=basket_id,
+                           total_value=basket.cash + positions_value, cash=basket.cash, positions_value=positions_value))
+
+    xp_result = award_xp_and_check(db, user, XP_EVENTS.get("paper_trade", 10), "paper_trade")
+    db.commit()
+    return {"success": True, "pnl": pnl, "xp_result": xp_result}
 
 
 # ─── Coach endpoints (streaming) ───────────────────────────────────────────────

@@ -36,3 +36,38 @@ def macd(close: pd.Series, fast: int = 12, slow: int = 26, signal: int = 9):
     signal_line = ema(macd_line, signal)
     histogram = macd_line - signal_line
     return macd_line, signal_line, histogram
+
+
+def atr(high: pd.Series, low: pd.Series, close: pd.Series, length: int = 14) -> pd.Series:
+    """Average True Range — measures volatility."""
+    prev_close = close.shift(1)
+    tr = pd.concat([
+        high - low,
+        (high - prev_close).abs(),
+        (low - prev_close).abs(),
+    ], axis=1).max(axis=1)
+    return tr.ewm(com=length - 1, min_periods=length).mean()
+
+
+def stoch(high: pd.Series, low: pd.Series, close: pd.Series, k: int = 14, d: int = 3):
+    """Stochastic Oscillator — returns (%K, %D)."""
+    lowest_low = low.rolling(window=k).min()
+    highest_high = high.rolling(window=k).max()
+    range_ = highest_high - lowest_low
+    k_line = (close - lowest_low) / range_.replace(0, np.nan) * 100
+    d_line = k_line.rolling(window=d).mean()
+    return k_line, d_line
+
+
+def williams_r(high: pd.Series, low: pd.Series, close: pd.Series, length: int = 14) -> pd.Series:
+    """Williams %R — momentum oscillator, range -100 to 0."""
+    highest_high = high.rolling(window=length).max()
+    lowest_low = low.rolling(window=length).min()
+    range_ = highest_high - lowest_low
+    return (highest_high - close) / range_.replace(0, np.nan) * -100
+
+
+def obv(close: pd.Series, volume: pd.Series) -> pd.Series:
+    """On Balance Volume — cumulative volume momentum."""
+    direction = np.sign(close.diff()).fillna(0)
+    return (direction * volume).cumsum()

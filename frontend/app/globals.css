@@ -3,15 +3,26 @@
 @tailwind utilities;
 
 :root {
+  --bg: #f8fafc;
+  --surface: #f1f5f9;
+  --card: #ffffff;
+  --border: #e2e8f0;
+  --fg: #0f172a;
+  --fg-muted: #64748b;
+}
+
+.dark {
   --bg: #0a0d14;
   --surface: #131720;
   --card: #1c2132;
   --border: #2a3045;
+  --fg: #f1f5f9;
+  --fg-muted: #94a3b8;
 }
 
 body {
   background-color: var(--bg);
-  color: #f1f5f9;
+  color: var(--fg);
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
@@ -57,5 +68,19 @@ body {
 
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: #2a3045; border-radius: 3px; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: #3b82f6; }
+
+/* Light mode ONLY: lift near-white text so it stays readable on light surfaces */
+:root:not(.dark) .text-white { color: var(--fg); }
+:root:not(.dark) .text-gray-100 { color: #1e293b; }
+:root:not(.dark) .text-gray-200 { color: #334155; }
+:root:not(.dark) .text-gray-300 { color: #475569; }
+:root:not(.dark) .text-gray-400 { color: #64748b; }
+
+/* Restore white text on colored button/badge backgrounds in light mode */
+:root:not(.dark) [class*="bg-blue-"] .text-white,
+:root:not(.dark) [class*="bg-green-"] .text-white,
+:root:not(.dark) [class*="bg-red-"] .text-white,
+:root:not(.dark) [class*="bg-yellow-"] .text-white,
+:root:not(.dark) [class*="bg-purple-"] .text-white { color: #ffffff; }

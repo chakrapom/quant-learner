@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import {
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend, ReferenceLine,
 } from "recharts";
 import { Play, TrendingUp, TrendingDown, Activity, AlertTriangle, Bot, Loader2 } from "lucide-react";
 import { getUserId } from "@/lib/user";
@@ -11,6 +11,8 @@ import { getStrategies, runBacktest, awardXP } from "@/lib/api";
 import { apiStream, readStream } from "@/lib/api";
 import CoachChat from "@/components/CoachChat";
 import XPToast, { LevelUpOverlay } from "@/components/XPToast";
+import GlossaryTooltip from "@/components/GlossaryTooltip";
+import NextStep from "@/components/NextStep";
 import Link from "next/link";
 import { Suspense } from "react";
 
@@ -26,6 +28,7 @@ function BacktestContent() {
   const [coachLoading, setCoachLoading] = useState(false);
   const [xpToast, setXpToast] = useState<number | null>(null);
   const [levelUpInfo, setLevelUpInfo] = useState<{ level: number; name: string } | null>(null);
+  const [normalizeChart, setNormalizeChart] = useState(false);
 
   useEffect(() => {
     const id = getUserId();
@@ -69,26 +72,29 @@ function BacktestContent() {
           setLevelUpInfo({ level: res.xp_result.level, name: res.xp_result.level_name });
         }
       }
-
-      // Stream coach debrief
-      setCoachLoading(true);
-      try {
-        const stream = await apiStream("/coach/debrief", {
-          user_id: userId,
-          results: res.results,
-          strategy: selectedStrategy,
-        });
-        let text = "";
-        await readStream(stream, (chunk) => {
-          text += chunk;
-          setCoachDebrief(text);
-        });
-      } catch {}
-      setCoachLoading(false);
     } catch (e: any) {
       alert("Backtest error: " + e.message);
     }
     setRunning(false);
+  };
+
+  const handleCoachDebrief = async () => {
+    if (!results || !selectedStrategy) return;
+    setCoachLoading(true);
+    setCoachDebrief("");
+    try {
+      const stream = await apiStream("/coach/debrief", {
+        user_id: getUserId(),
+        results,
+        strategy: selectedStrategy,
+      });
+      let text = "";
+      await readStream(stream, (chunk) => {
+        text += chunk;
+        setCoachDebrief(text);
+      });
+    } catch {}
+    setCoachLoading(false);
   };
 
   return (
@@ -98,23 +104,25 @@ function BacktestContent() {
 
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-white">Backtest Engine</h1>
-        <p className="mt-1 text-gray-400">Test your Edge against historical market data.</p>
+        <p className="mt-1 text-gray-400">Test your Strategy against historical market data.</p>
       </div>
 
+      <NextStep page="backtest" hasBacktest={results != null} hasPortfolio={typeof window !== "undefined" && localStorage.getItem("ql_has_traded") === "true"} />
+
       {/* Config */}
-      <div className="mb-6 rounded-xl border border-[#2a3045] bg-[#131720] p-5">
+      <div className="mb-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
         <div className="grid grid-cols-3 gap-4 mb-4">
           <div>
-            <label className="mb-1 block text-xs text-gray-500">Edge Strategy</label>
+            <label className="mb-1 block text-xs text-gray-500">Strategy</label>
             {strategies.length === 0 ? (
               <div className="text-sm text-gray-500">
-                No Edge saved. <Link href="/edge" className="text-blue-400 hover:underline">Build one first →</Link>
+                No Strategy saved. <Link href="/edge" className="text-blue-400 hover:underline">Build one first →</Link>
               </div>
             ) : (
               <select
                 value={selectedStrategy?.id || ""}
                 onChange={(e) => setSelectedStrategy(strategies.find((s) => s.id === e.target.value))}
-                className="w-full rounded-lg bg-[#1c2132] px-3 py-2 text-sm text-white border border-[#2a3045] focus:border-blue-500 focus:outline-none"
+                className="w-full rounded-lg bg-[var(--card)] px-3 py-2 text-sm text-white border border-[var(--border)] focus:border-blue-500 focus:outline-none"
               >
                 {strategies.map((s) => (
                   <option key={s.id} value={s.id}>{s.name}</option>
@@ -128,7 +136,7 @@ function BacktestContent() {
             <input
               value={ticker}
               onChange={(e) => setTicker(e.target.value.toUpperCase())}
-              className="w-full rounded-lg bg-[#1c2132] px-3 py-2 text-sm font-mono text-white border border-[#2a3045] focus:border-blue-500 focus:outline-none"
+              className="w-full rounded-lg bg-[var(--card)] px-3 py-2 text-sm font-mono text-white border border-[var(--border)] focus:border-blue-500 focus:outline-none"
               placeholder="AAPL"
             />
           </div>
@@ -138,7 +146,7 @@ function BacktestContent() {
             <select
               value={dateRange}
               onChange={(e) => setDateRange(e.target.value)}
-              className="w-full rounded-lg bg-[#1c2132] px-3 py-2 text-sm text-white border border-[#2a3045] focus:border-blue-500 focus:outline-none"
+              className="w-full rounded-lg bg-[var(--card)] px-3 py-2 text-sm text-white border border-[var(--border)] focus:border-blue-500 focus:outline-none"
             >
               <option value="3mo">3 Months</option>
               <option value="6mo">6 Months</option>
@@ -149,7 +157,7 @@ function BacktestContent() {
         </div>
 
         {selectedStrategy && (
-          <div className="mb-4 rounded-lg bg-[#1c2132] px-3 py-2 text-xs text-gray-400">
+          <div className="mb-4 rounded-lg bg-[var(--card)] px-3 py-2 text-xs text-gray-400">
             <span className="font-medium text-gray-300">{selectedStrategy.name}</span>
             {" · "}{selectedStrategy.buy_rules?.length || 0} buy rules
             {" · "}{selectedStrategy.sell_rules?.length || 0} sell rules
@@ -172,33 +180,37 @@ function BacktestContent() {
       {results && (
         <div className="animate-fade-in space-y-6">
           {/* Stat cards */}
-          <div className="grid grid-cols-4 gap-4">
+          <div className="grid grid-cols-3 gap-4">
             <StatCard
-              label="Total Return"
+              label="Total Return" glossaryTerm="Total Return"
               value={`${results.total_return > 0 ? "+" : ""}${results.total_return}%`}
               positive={results.total_return > 0}
               icon={results.total_return > 0 ? <TrendingUp size={16} /> : <TrendingDown size={16} />}
             />
-            <StatCard label="Sharpe Ratio" value={results.sharpe_ratio.toFixed(2)} icon={<Activity size={16} />} />
             <StatCard
-              label="Max Drawdown"
+              label="Max Drawdown" glossaryTerm="Max Drawdown"
               value={`-${results.max_drawdown}%`}
               positive={false}
               icon={<AlertTriangle size={16} />}
             />
             <StatCard
-              label="Win Rate"
+              label="Win Rate" glossaryTerm="Win Rate"
               value={`${results.win_rate}%`}
               positive={results.win_rate >= 50}
               icon={<TrendingUp size={16} />}
             />
+          </div>
+          <div className="grid grid-cols-3 gap-4 mt-4">
+            <StatCard label="Sharpe Ratio" glossaryTerm="Sharpe Ratio" value={results.sharpe_ratio.toFixed(2)} icon={<Activity size={16} />} />
+            <StatCard label="Sortino Ratio" glossaryTerm="Sortino Ratio" value={(results.sortino_ratio ?? 0).toFixed(2)} icon={<Activity size={16} />} />
+            <StatCard label="Total Trades" glossaryTerm="Total Trades" value={String(results.total_trades)} icon={<Activity size={16} />} />
           </div>
 
           {/* S&P 500 comparison */}
           <div className={`rounded-xl border p-4 ${results.total_return > results.vs_sp500 ? "border-green-500/30 bg-green-500/10" : "border-red-500/30 bg-red-500/10"}`}>
             <div className="flex items-center justify-between text-sm">
               <span className="text-gray-300">
-                Your Edge: <strong className={results.total_return > 0 ? "text-green-400" : "text-red-400"}>
+                Your Strategy: <strong className={results.total_return > 0 ? "text-green-400" : "text-red-400"}>
                   {results.total_return > 0 ? "+" : ""}{results.total_return}%
                 </strong>
               </span>
@@ -212,49 +224,46 @@ function BacktestContent() {
           </div>
 
           {/* Equity curve */}
-          <div className="rounded-xl border border-[#2a3045] bg-[#131720] p-5">
-            <h3 className="mb-4 font-semibold text-white">Portfolio Value</h3>
-            <div className="h-56">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={results.equity_curve} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
-                  <defs>
-                    <linearGradient id="equity_grad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3} />
-                      <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#2a3045" />
-                  <XAxis dataKey="date" tick={{ fill: "#6b7280", fontSize: 10 }} tickLine={false}
-                    interval={Math.floor(results.equity_curve.length / 6)} />
-                  <YAxis tick={{ fill: "#6b7280", fontSize: 10 }} tickLine={false} width={60}
-                    tickFormatter={(v) => `$${(v / 1000).toFixed(1)}k`} />
-                  <Tooltip
-                    contentStyle={{ background: "#1c2132", border: "1px solid #2a3045", borderRadius: "8px", fontSize: "12px" }}
-                    formatter={(v) => [`$${Number(v).toLocaleString()}`, "Portfolio"]}
-                  />
-                  <Area type="monotone" dataKey="value" stroke="#3b82f6" fill="url(#equity_grad)" strokeWidth={2} dot={false} />
-                </AreaChart>
-              </ResponsiveContainer>
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="font-semibold text-white">Portfolio Value</h3>
+              <button
+                onClick={() => setNormalizeChart(n => !n)}
+                className={`rounded-lg border px-3 py-1 text-xs font-medium transition ${normalizeChart ? "border-blue-500 bg-blue-600/20 text-blue-400" : "border-[var(--border)] text-gray-500 hover:text-[var(--fg)]"}`}
+              >
+                {normalizeChart ? "Normalized (base 100)" : "Normalize"}
+              </button>
             </div>
+            <BacktestChart equityCurve={results.equity_curve} priceCurve={results.price_curve} spyReturn={results.vs_sp500} trades={results.trades || []} normalize={normalizeChart} ticker={ticker} />
           </div>
 
-          {/* AI Coach Debrief */}
-          <div className="rounded-xl border border-blue-500/20 bg-[#131720] p-5">
-            <div className="mb-3 flex items-center gap-2">
-              <Bot size={18} className="text-blue-400" />
-              <h3 className="font-semibold text-white">Coach Debrief</h3>
+          {/* AI Coach Debrief — on demand */}
+          <div className="rounded-xl border border-blue-500/20 bg-[var(--surface)] p-5">
+            <div className="mb-3 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Bot size={18} className="text-blue-400" />
+                <h3 className="font-semibold text-white">Coach Debrief</h3>
+              </div>
+              {coachDebrief && <button onClick={() => setCoachDebrief("")} className="text-xs text-gray-500 hover:text-gray-300 transition">Clear</button>}
             </div>
-            {coachLoading && !coachDebrief ? (
+            {!coachDebrief && !coachLoading && (
+              <button
+                onClick={handleCoachDebrief}
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600/20 border border-blue-500/30 py-2.5 text-sm font-medium text-blue-400 transition hover:bg-blue-600/30"
+              >
+                <Bot size={14} /> Get Coach Debrief
+              </button>
+            )}
+            {coachLoading && !coachDebrief && (
               <div className="flex items-center gap-2 text-sm text-blue-400">
                 <Loader2 size={14} className="animate-spin" /> Analyzing results...
               </div>
-            ) : (
-              <div className="text-sm text-gray-300 leading-relaxed"><MarkdownText text={coachDebrief} /></div>
             )}
+            {coachDebrief && <div className="text-sm text-gray-300 leading-relaxed"><MarkdownText text={coachDebrief} /></div>}
           </div>
 
           {/* Trade log */}
-          <div className="rounded-xl border border-[#2a3045] bg-[#131720] p-5">
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="font-semibold text-white">Trade Log</h3>
               <span className="text-sm text-gray-500">{results.total_trades} trades</span>
@@ -262,7 +271,7 @@ function BacktestContent() {
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-[#2a3045] text-xs text-gray-500">
+                  <tr className="border-b border-[var(--border)] text-xs text-gray-500">
                     <th className="pb-2 text-left">Date</th>
                     <th className="pb-2 text-left">Action</th>
                     <th className="pb-2 text-right">Price</th>
@@ -298,14 +307,121 @@ function BacktestContent() {
   );
 }
 
-function StatCard({ label, value, positive, icon }: { label: string; value: string; positive?: boolean; icon?: React.ReactNode }) {
+function BuyDot(props: any) {
+  const { cx, cy, value } = props;
+  if (value == null) return null;
+  return <polygon points={`${cx},${cy - 8} ${cx - 5},${cy + 3} ${cx + 5},${cy + 3}`} fill="#10b981" opacity={0.9} />;
+}
+
+function SellDot(props: any) {
+  const { cx, cy, value } = props;
+  if (value == null) return null;
+  return <polygon points={`${cx},${cy + 8} ${cx - 5},${cy - 3} ${cx + 5},${cy - 3}`} fill="#f43f5e" opacity={0.9} />;
+}
+
+function BacktestChart({ equityCurve, priceCurve, spyReturn, trades, normalize, ticker }: {
+  equityCurve: { date: string; value: number }[];
+  priceCurve?: { date: string; price: number }[];
+  spyReturn: number;
+  trades: { date: string; action: string; price: number; pnl: number }[];
+  normalize: boolean;
+  ticker: string;
+}) {
+  const portBase = equityCurve[0]?.value || 10000;
+  const priceBase = priceCurve?.[0]?.price || 1;
+  const n = equityCurve.length;
+
+  const tradeMap = new Map<string, string>();
+  trades.forEach(t => tradeMap.set(t.date, t.action));
+
+  const priceByDate = new Map((priceCurve || []).map(p => [p.date, p.price]));
+
+  const data = equityCurve.map((p, i) => {
+    const portVal = normalize ? (p.value / portBase) * 100 : p.value;
+    const spyNorm = 100 + (spyReturn / 100) * 100 * (i / Math.max(n - 1, 1));
+    const spyVal = normalize ? spyNorm : portBase * (spyNorm / 100);
+    const rawPrice = priceByDate.get(p.date);
+    const priceVal = rawPrice != null ? (normalize ? (rawPrice / priceBase) * 100 : rawPrice) : null;
+    const action = tradeMap.get(p.date);
+    return {
+      date: p.date,
+      portfolio: portVal,
+      spy: Math.round(spyVal * 100) / 100,
+      price: priceVal != null ? Math.round(priceVal * 100) / 100 : null,
+      buySignal: action === "BUY" ? portVal : null,
+      sellSignal: action === "SELL" ? portVal : null,
+    };
+  });
+
+  const leftFmt = normalize
+    ? (v: number) => `${v.toFixed(0)}`
+    : (v: number) => `$${(v / 1000).toFixed(1)}k`;
+  const rightFmt = normalize
+    ? (v: number) => `${v.toFixed(0)}`
+    : (v: number) => `$${v.toFixed(0)}`;
+
+  const ttFmt = (v: unknown, name?: unknown) => {
+    const num = Number(v);
+    if (name === "buySignal") return [`${normalize ? num.toFixed(2) : `$${num.toLocaleString()}`}`, "BUY"];
+    if (name === "sellSignal") return [`${normalize ? num.toFixed(2) : `$${num.toLocaleString()}`}`, "SELL"];
+    if (name === "price") return [`$${num.toLocaleString()}`, ticker.toUpperCase()];
+    const label = name === "portfolio" ? "Portfolio" : "S&P 500";
+    return normalize ? [`${num.toFixed(2)}`, label] : [`$${num.toLocaleString()}`, label];
+  };
+
+  const buyCount = trades.filter(t => t.action === "BUY").length;
+  const sellCount = trades.filter(t => t.action === "SELL").length;
+  const hasPrice = data.some(d => d.price != null);
+
   return (
-    <div className="rounded-xl border border-[#2a3045] bg-[#131720] p-4">
+    <div>
+      <div className="h-64">
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart data={data} margin={{ top: 8, right: hasPrice ? 56 : 8, bottom: 0, left: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+            <XAxis dataKey="date" tick={{ fill: "#6b7280", fontSize: 10 }} tickLine={false} interval={Math.floor(n / 6)} />
+            <YAxis yAxisId="left" tick={{ fill: "#6b7280", fontSize: 10 }} tickLine={false} width={normalize ? 40 : 60} tickFormatter={leftFmt} domain={["auto", "auto"]} />
+            {hasPrice && (
+              <YAxis yAxisId="right" orientation="right" tick={{ fill: "#f59e0b", fontSize: 10 }} tickLine={false} width={50} tickFormatter={rightFmt} domain={["auto", "auto"]} />
+            )}
+            <Tooltip
+              contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: "8px", fontSize: "12px" }}
+              formatter={ttFmt}
+              cursor={{ stroke: "#3b82f6", strokeWidth: 1, strokeDasharray: "4 2" }}
+              filterNull
+            />
+            <Legend
+              formatter={v => v === "portfolio" ? "Portfolio" : v === "spy" ? "S&P 500" : v === "price" ? ticker.toUpperCase() : v === "buySignal" ? `Buy (${buyCount})` : `Sell (${sellCount})`}
+              wrapperStyle={{ fontSize: 11, paddingTop: 4 }}
+            />
+            <Line yAxisId="left" type="monotone" dataKey="portfolio" stroke="#3b82f6" strokeWidth={2} dot={false} name="portfolio" />
+            <Line yAxisId="left" type="monotone" dataKey="spy" stroke="#6366f1" strokeWidth={1.5} dot={false} strokeDasharray="4 2" name="spy" />
+            {hasPrice && <Line yAxisId="right" type="monotone" dataKey="price" stroke="#f59e0b" strokeWidth={1.5} dot={false} strokeDasharray="6 3" name="price" opacity={0.7} />}
+            <Line yAxisId="left" type="monotone" dataKey="buySignal" stroke="#10b981" strokeWidth={0} dot={<BuyDot />} activeDot={false} name="buySignal" legendType="triangle" />
+            <Line yAxisId="left" type="monotone" dataKey="sellSignal" stroke="#f43f5e" strokeWidth={0} dot={<SellDot />} activeDot={false} name="sellSignal" legendType="triangle" />
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+      <div className="mt-2 flex items-center gap-4 text-xs text-gray-500">
+        <span className="flex items-center gap-1"><span className="inline-block w-0 h-0 border-l-[5px] border-r-[5px] border-b-[8px] border-l-transparent border-r-transparent border-b-green-500" />Buy</span>
+        <span className="flex items-center gap-1"><span className="inline-block w-0 h-0 border-l-[5px] border-r-[5px] border-t-[8px] border-l-transparent border-r-transparent border-t-red-500" />Sell</span>
+        {hasPrice && <span className="flex items-center gap-1"><span className="inline-block w-6 border-t-2 border-dashed border-yellow-400" />{ticker.toUpperCase()} price (right axis)</span>}
+      </div>
+    </div>
+  );
+}
+
+
+function StatCard({ label, value, positive, icon, glossaryTerm }: { label: string; value: string; positive?: boolean; icon?: React.ReactNode; glossaryTerm?: string }) {
+  return (
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
       <div className="mb-1 flex items-center gap-2">
         <span className={positive === undefined ? "text-gray-400" : positive ? "text-green-400" : "text-red-400"}>
           {icon}
         </span>
-        <span className="text-xs text-gray-500">{label}</span>
+        <span className="text-xs text-gray-500">
+          {glossaryTerm ? <GlossaryTooltip term={glossaryTerm}>{label}</GlossaryTooltip> : label}
+        </span>
       </div>
       <div className={`text-2xl font-bold ${positive === undefined ? "text-white" : positive ? "text-green-400" : "text-red-400"}`}>
         {value}

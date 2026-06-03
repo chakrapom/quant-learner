@@ -64,10 +64,10 @@ function LandingPage() {
         <div className="mb-10 grid grid-cols-3 gap-4 text-sm text-gray-400">
           {[
             { emoji: "🎯", title: "ASSESS", desc: "Discover your trader profile" },
-            { emoji: "🔨", title: "BUILD", desc: "Create your personal Edge" },
+            { emoji: "🔨", title: "BUILD", desc: "Create your personal Strategy" },
             { emoji: "📈", title: "TRADE", desc: "Run a paper portfolio" },
           ].map((s) => (
-            <div key={s.title} className="rounded-xl border border-[#2a3045] bg-[#131720] p-4">
+            <div key={s.title} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
               <div className="mb-1 text-2xl">{s.emoji}</div>
               <div className="font-medium text-white">{s.title}</div>
               <div>{s.desc}</div>
@@ -146,7 +146,7 @@ function Dashboard({ dashboard }: { dashboard: any }) {
       )}
 
       <div className="grid grid-cols-3 gap-4">
-        <div className="col-span-2 rounded-xl border border-[#2a3045] bg-[#131720] p-5">
+        <div className="col-span-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-2">Daily Market Mood</div>
           <div className={`text-lg font-semibold ${dashboard.sp500_change >= 0 ? "text-green-400" : "text-red-400"}`}>
             {dashboard.sp500_label}
@@ -156,17 +156,17 @@ function Dashboard({ dashboard }: { dashboard: any }) {
           </div>
         </div>
 
-        <div className="rounded-xl border border-[#2a3045] bg-[#131720] p-5">
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-3">Quick Access</div>
           <div className="space-y-2">
             {[
               { href: "/lab", label: "📊 Lab" },
-              { href: "/edge", label: "⚔️ Edge Builder" },
+              { href: "/edge", label: "⚔️ Strategy Builder" },
               { href: "/backtest", label: "⏱ Backtest" },
               { href: "/portfolio", label: "💼 Portfolio" },
             ].map((l) => (
               <Link key={l.href} href={l.href}
-                className="flex items-center justify-between rounded-lg border border-[#2a3045] px-3 py-2 text-sm text-gray-300 transition hover:border-blue-500/50 hover:text-white">
+                className="flex items-center justify-between rounded-lg border border-[var(--border)] px-3 py-2 text-sm text-gray-300 transition hover:border-blue-500/50 hover:text-[var(--fg)]">
                 {l.label}
                 <ArrowRight size={12} className="text-gray-500" />
               </Link>
@@ -176,7 +176,7 @@ function Dashboard({ dashboard }: { dashboard: any }) {
       </div>
 
       {(dashboard.badges || []).length > 0 && (
-        <div className="mt-6 rounded-xl border border-[#2a3045] bg-[#131720] p-5">
+        <div className="mt-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
           <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-3">Badges</div>
           <div className="flex flex-wrap gap-2">
             {(dashboard.badges || []).map((b: string) => (
@@ -191,7 +191,7 @@ function Dashboard({ dashboard }: { dashboard: any }) {
 
 function StatCard({ icon, label, value, positive }: { icon: React.ReactNode; label: string; value: string; positive?: boolean }) {
   return (
-    <div className="rounded-xl border border-[#2a3045] bg-[#131720] p-4">
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
       <div className="flex items-center gap-2 mb-1">{icon}<span className="text-xs text-gray-500">{label}</span></div>
       <div className={`text-2xl font-bold ${positive === undefined ? "text-white" : positive ? "text-green-400" : "text-red-400"}`}>
         {value}
@@ -208,7 +208,7 @@ function BadgePill({ badgeKey }: { badgeKey: string }) {
     level_2: "🏆 Analyst", level_3: "🏆 Strategist", level_4: "🏆 Portfolio Mgr", level_5: "🏆 Quant",
   };
   return (
-    <span className="rounded-full bg-[#1c2132] px-3 py-1 text-xs font-medium text-gray-300 border border-[#2a3045]">
+    <span className="rounded-full bg-[var(--card)] px-3 py-1 text-xs font-medium text-gray-300 border border-[var(--border)]">
       {names[badgeKey] || badgeKey}
     </span>
   );
