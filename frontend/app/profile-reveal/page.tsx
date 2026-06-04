@@ -105,7 +105,7 @@ export default function ProfileRevealPage() {
         <div className="mx-auto mb-8 max-w-sm">
           {saved ? (
             <div className="rounded-xl border border-green-500/30 bg-green-500/10 px-5 py-3 text-sm text-green-400">
-              ✓ Saved as <strong>"{profileName}"</strong> — find it under Your Profile
+              ✓ Saved as <strong>&quot;{profileName}&quot;</strong> — find it under Your Profile
             </div>
           ) : (
             <div className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">

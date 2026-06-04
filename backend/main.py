@@ -13,6 +13,7 @@ import json
 import yfinance as yf
 import asyncio
 import time
+import os
 
 from database import get_db, init_db, User, Strategy, Backtest, Portfolio, Position, Trade, PortfolioSnapshot, Basket, BasketPosition, BasketTrade, BasketSnapshot, SavedProfile
 from profiles import calculate_profile, get_level_for_xp, PROFILES, LEVELS, BADGES, XP_EVENTS
@@ -21,9 +22,19 @@ import coach as coach_module
 
 app = FastAPI(title="QuantLearner API")
 
+_default_origins = [
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:3001",
+    "http://localhost:3002",
+    "http://localhost:3003",
+]
+_extra = os.environ.get("ALLOWED_ORIGINS", "")
+_origins = _default_origins + [o.strip() for o in _extra.split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:3001", "http://localhost:3002", "http://localhost:3003"],
+    allow_origins=_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
